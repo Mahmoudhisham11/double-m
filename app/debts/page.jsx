@@ -1,4 +1,5 @@
 "use client";
+import { useBlockForWholesale } from "@/components/WholesaleGuard/useBlockForWholesale";
 import SideBar from "@/components/SideBar/page";
 import styles from "./styles.module.css";
 import { useEffect, useState, useMemo, useCallback } from "react";
@@ -31,6 +32,8 @@ import {
 import ConfirmModal from "@/components/Main/Modals/ConfirmModal";
 
 function DebtsContent() {
+  // الصفحة دي مش متاحة في فروع الجملة
+  useBlockForWholesale();
   const router = useRouter();
   const { success, error: showError, warning } = useNotification();
   const [detailsAslDebt, setDetailsAslDebt] = useState(0);

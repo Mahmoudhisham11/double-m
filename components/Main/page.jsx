@@ -15,6 +15,12 @@ import { useProducts } from "@/hooks/useProducts";
 import { useOffers } from "@/hooks/useOffers";
 import { useInvoices } from "@/hooks/useInvoices";
 import { useEmployees } from "@/hooks/useEmployees";
+import { useCurrentBranchType } from "@/hooks/useBranches";
+import {
+  useWholesaleCustomers,
+  useOpenCustomerPayments,
+  findOrCreateCustomer,
+} from "@/hooks/useWholesaleCustomers";
 import { useMasrofat } from "@/hooks/useMasrofat";
 import { CONFIG, PERMISSIONS } from "@/constants/config";
 import { calculateFinalTotal } from "@/utils/cartHelpers";
@@ -76,6 +82,12 @@ function MainContent() {
   const { totalMasrofat, totalMasrofatWithReturn } = useMasrofat(shop);
   const { returnProduct, returningItemsState } = useInvoiceReturn();
   const { isOnline } = useOfflineSync();
+
+  // فرع الجملة: تحصيل وعملاء آجل
+  const isWholesale = useCurrentBranchType() === "wholesale";
+  const wholesaleCustomers = useWholesaleCustomers(shop, isWholesale);
+  const openPayments = useOpenCustomerPayments(shop, isWholesale);
+  const [collectedAmount, setCollectedAmount] = useState("");
   
   // Product source state
   const [productSource, setProductSource] = useState("products");
@@ -432,6 +444,26 @@ function MainContent() {
       return;
     }
 
+    // فرع الجملة: لازم عميل، والتحصيل بين صفر وإجمالي الفاتورة
+    let wholesaleData = null;
+    if (isWholesale) {
+      const invoiceTotal = calculateFinalTotal(subtotal, appliedDiscount);
+      const paid = collectedAmount === "" ? 0 : Number(collectedAmount);
+      if (isNaN(paid) || paid < 0) {
+        showError("يرجى إدخال مبلغ تحصيل صحيح");
+        return;
+      }
+      if (paid > invoiceTotal) {
+        showError("مبلغ التحصيل أكبر من إجمالي الفاتورة");
+        return;
+      }
+      if (!clientData.clientName?.trim()) {
+        showError("يرجى كتابة اسم العميل");
+        return;
+      }
+      wholesaleData = { paid, invoiceTotal };
+    }
+
     setIsSaving(true);
     try {
       // Verify all items are still available in stock before saving (using Promise.all for better performance)
@@ -528,10 +560,29 @@ function MainContent() {
         return;
       }
 
+      // فرع الجملة: تسجيل العميل (لو جديد) وربط الفاتورة بيه
+      let finalClientData = clientData;
+      if (wholesaleData) {
+        const customer = await findOrCreateCustomer(
+          shop,
+          wholesaleCustomers,
+          clientData.clientName,
+          clientData.phone
+        );
+        finalClientData = {
+          ...clientData,
+          clientName: customer.name,
+          phone: clientData.phone || customer.phone,
+          isWholesale: true,
+          customerId: customer.id,
+          paidAmount: wholesaleData.paid,
+        };
+      }
+
       // Create invoice
       const result = await invoiceService.createInvoice(
         cart,
-        clientData,
+        finalClientData,
         shop,
         selectedEmployee
       );
@@ -569,6 +620,7 @@ function MainContent() {
       }
 
       success(`✅ تم حفظ الفاتورة رقم ${result.invoice?.invoiceNumber || ""} بنجاح`);
+      setCollectedAmount("");
       setShowClientPopup(false);
       setOpenSalles(false);
     } catch (err) {
@@ -578,7 +630,7 @@ function MainContent() {
     } finally {
       setIsSaving(false);
     }
-  }, [cart, shop, selectedEmployee, clearCart, success, showError]);
+  }, [cart, shop, selectedEmployee, clearCart, success, showError, isWholesale, subtotal, appliedDiscount, collectedAmount, wholesaleCustomers]);
 
   // Handle close day
   const handleCloseDay = useCallback(async () => {
@@ -787,6 +839,8 @@ function MainContent() {
           isHidden={isHidden}
           userName={userName}
           onTopEmployeeClick={handleTopEmployeeClick}
+          isWholesale={isWholesale}
+          openPayments={openPayments}
         />
 
         <InvoiceList
@@ -820,6 +874,9 @@ function MainContent() {
         appliedDiscount={appliedDiscount}
         onOpenClientModal={() => setShowClientPopup(true)}
         isSaving={isSaving}
+        isWholesale={isWholesale}
+        collectedAmount={collectedAmount}
+        onCollectedChange={setCollectedAmount}
       />
 
       {selectedInvoice && (
@@ -843,6 +900,10 @@ function MainContent() {
         selectedEmployee={selectedEmployee}
         onEmployeeChange={setSelectedEmployee}
         isSaving={isSaving}
+        isWholesale={isWholesale}
+        customers={wholesaleCustomers}
+        invoiceTotal={finalTotal}
+        collectedAmount={collectedAmount}
       />
 
       <VariantModal

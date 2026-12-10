@@ -1,4 +1,5 @@
 "use client";
+import { useBlockForWholesale } from "@/components/WholesaleGuard/useBlockForWholesale";
 import SideBar from "@/components/SideBar/page";
 import styles from "./styles.module.css";
 import { useState, useEffect, useMemo, useCallback } from "react";
@@ -30,6 +31,8 @@ import { GiMoneyStack } from "react-icons/gi";
 import { useSections } from "@/hooks/useSections";
 
 function OffersContent() {
+  // الصفحة دي مش متاحة في فروع الجملة
+  useBlockForWholesale();
   const { success, error: showError } = useNotification();
   const router = useRouter();
   const [auth, setAuth] = useState(false);

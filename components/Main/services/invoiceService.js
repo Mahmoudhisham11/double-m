@@ -54,6 +54,15 @@ export const invoiceService = {
         paymentMethod: clientData.paymentMethod || "نقدي",
       };
 
+      // فاتورة جملة: المحصّل وقت البيع والباقي على العميل
+      if (clientData.isWholesale) {
+        const paidAmount = Math.min(Number(clientData.paidAmount || 0), total);
+        saleData.isWholesale = true;
+        saleData.customerId = clientData.customerId || "";
+        saleData.paidAmount = paidAmount;
+        saleData.remainingAmount = total - paidAmount;
+      }
+
       // Save invoice
       const invoiceRef = await addDoc(collection(db, "dailySales"), saleData);
 

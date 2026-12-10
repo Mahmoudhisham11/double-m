@@ -38,6 +38,8 @@ import ConfirmModal from "@/components/Main/Modals/ConfirmModal";
 import PasswordModal from "@/components/Main/Modals/PasswordModal";
 import { useSections } from "@/hooks/useSections";
 import SectionsManager from "@/components/SectionsManager/SectionsManager";
+import WholesaleProductModal from "./components/WholesaleProductModal";
+import { useCurrentBranchType } from "@/hooks/useBranches";
 
 function ProductsContent() {
   const { success, error: showError, warning } = useNotification();
@@ -46,6 +48,9 @@ function ProductsContent() {
   const { sections, addSection, renameSection, deleteSection } =
     useSections(sectionsShop);
   const [showSectionsManager, setShowSectionsManager] = useState(false);
+  // فرع الجملة: الصنف بالسيري (من غير ألوان ومقاسات)
+  const isWholesale = useCurrentBranchType() === "wholesale";
+  const [wholesaleModal, setWholesaleModal] = useState({ open: false, product: null });
   const [auth, setAuth] = useState(false);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState(false);
@@ -1308,12 +1313,16 @@ function ProductsContent() {
                 <button
                   className={styles.addStockBtn}
                   onClick={() => {
+                    if (isWholesale) {
+                      setWholesaleModal({ open: true, product: null });
+                      return;
+                    }
                     setActive(true);
                     setEditId(null);
                   }}
                 >
                   <FaPlus className={styles.addIcon} />
-                  <span>إضافة منتج</span>
+                  <span>{isWholesale ? "إضافة صنف" : "إضافة منتج"}</span>
                 </button>
                 <button
                   className={styles.addStockBtn}
@@ -1431,7 +1440,14 @@ function ProductsContent() {
                           <td className={styles.stockCell}>
                             <span className={styles.stockBadge}>
                               {totalQ || product.quantity || 0}
+                              {product.isWholesale ? " سيري" : ""}
                             </span>
+                            {product.isWholesale && (
+                              <div style={{ fontSize: "12px", marginTop: "4px", opacity: 0.8 }}>
+                                السيري {product.piecesPerSeries} قطعة ={" "}
+                                {Number(product.quantity || 0) * Number(product.piecesPerSeries || 0)} قطعة
+                              </div>
+                            )}
                           </td>
                           {/* خلية الألوان */}
                           <td className={styles.colorsCell}>
@@ -1520,7 +1536,11 @@ function ProductsContent() {
                                 <>
                                   <button
                                     className={styles.actionBtn}
-                                    onClick={() => handleEdit(product)}
+                                    onClick={() =>
+                                      product.isWholesale || isWholesale
+                                        ? setWholesaleModal({ open: true, product })
+                                        : handleEdit(product)
+                                    }
                                     title="تعديل"
                                   >
                                     <MdOutlineEdit />
@@ -2138,6 +2158,17 @@ function ProductsContent() {
           </div>
         </div>
       )}
+
+      <WholesaleProductModal
+        isOpen={wholesaleModal.open}
+        product={wholesaleModal.product}
+        onClose={() => setWholesaleModal({ open: false, product: null })}
+        shop={sectionsShop}
+        sections={sections}
+        getNextCode={getNextCode}
+        onSuccess={success}
+        onError={showError}
+      />
 
       <SectionsManager
         isOpen={showSectionsManager}

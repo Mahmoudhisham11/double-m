@@ -21,15 +21,21 @@ import {
 import { useEffect, useState } from "react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { PERMISSIONS } from "@/constants/config";
+import { useCurrentBranchType } from "@/hooks/useBranches";
+import { FiDollarSign } from "react-icons/fi";
 
 function SideBar({openSideBar, setOpenSideBar}) {
     const [currentUser, setCurrentUser] = useState(null);
+    const [shopName, setShopName] = useState("");
     const { theme, toggleTheme } = useTheme();
+    // فروع الجملة: من غير العروض والوارد وفواتير البضاعة، ومعاها صفحة التحصيل
+    const isWholesale = useCurrentBranchType() === "wholesale";
     const isAdmin = currentUser ? PERMISSIONS.VIEW_PROFIT(currentUser) : false;
 
     useEffect(() => {
         if (typeof window !== "undefined") {
             setCurrentUser(localStorage.getItem("userName"));
+            setShopName(localStorage.getItem("shop") || "");
         }
     }, []);
 
@@ -49,7 +55,7 @@ function SideBar({openSideBar, setOpenSideBar}) {
         <div className={openSideBar ? `${styles.sideBar} ${styles.active}` : `${styles.sideBar}`}>
             <div className={styles.title}>
                 <div className={styles.imageContainer}>
-                    <h2>Devoria</h2>
+                    <h2>{shopName}</h2>
                 </div>
                 <button className={styles.closeBtn} onClick={() => setOpenSideBar(false)}><IoIosCloseCircle/></button>
             </div>
@@ -68,20 +74,30 @@ function SideBar({openSideBar, setOpenSideBar}) {
                     <span><FiBox/></span>
                     <span>المنتجات</span>
                 </Link>
+                {!isWholesale &&
                 <Link href={'/offers'} className={styles.actionLinks}>
                     <span><FiBox/></span>
                     <span>العروض</span>
                 </Link>
+                }
+                {isWholesale &&
+                <Link href={'/collections'} className={styles.actionLinks}>
+                    <span><FiDollarSign/></span>
+                    <span>التحصيل</span>
+                </Link>
+                }
                 {isAdmin && 
                   <Link href={'/stock'} className={styles.actionLinks}>
                     <span><FiArchive/></span>
                     <span>المخزن</span>
                 </Link>
                 }
+                {!isWholesale &&
                 <Link href={'/wared'} className={styles.actionLinks}>
                     <span><FiDownload/></span>
                     <span>الوارد</span>
                 </Link>
+                }
                 <Link href={'/masrofat'} className={styles.actionLinks}>
                     <span><FiCreditCard/></span>
                     <span>المصاريف</span>
@@ -90,10 +106,12 @@ function SideBar({openSideBar, setOpenSideBar}) {
                     <span><FiUsers/></span>
                     <span>الموظفين</span>
                 </Link>
+                {!isWholesale &&
                 <Link href={'/debts'} className={styles.actionLinks}>
                     <span><FiFileText/></span>
                     <span>فواتير البضاعة</span>
                 </Link>
+                }
                 <Link href={'/dailyReports'} className={styles.actionLinks}>
                     <span><FiCalendar/></span>
                     <span>جرد يومي</span>

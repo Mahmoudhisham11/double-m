@@ -28,7 +28,16 @@ export const closeDayService = {
       );
       const salesSnapshot = await getDocs(salesQuery);
 
-      if (salesSnapshot.empty) {
+      // تحصيلات عملاء الجملة اللي لسه ما دخلتش في تقفيلة
+      const openPaymentsSnapshot = await getDocs(
+        query(
+          collection(db, "customerPayments"),
+          where("shop", "==", shop),
+          where("dayClosed", "==", false)
+        )
+      );
+
+      if (salesSnapshot.empty && openPaymentsSnapshot.empty) {
         return { success: false, message: "لا يوجد عمليات لتقفيلها اليوم" };
       }
 
@@ -41,12 +50,21 @@ export const closeDayService = {
 
       // Calculate totals
       let totalSales = 0;
+      // الكاش اللي دخل فعلاً من الفواتير (في الجملة = المحصّل وقت البيع، في القطاعي = الإجمالي)
+      let collectedFromSales = 0;
       const allSales = [];
 
       salesSnapshot.forEach((docSnap) => {
         const data = docSnap.data();
         allSales.push({ id: docSnap.id, ...data });
         totalSales += data.total || 0;
+        collectedFromSales +=
+          typeof data.paidAmount === "number" ? data.paidAmount : Number(data.total || 0);
+      });
+
+      let collectedPayments = 0;
+      openPaymentsSnapshot.forEach((docSnap) => {
+        collectedPayments += Number(docSnap.data().amount || 0);
       });
 
       let totalMasrofat = 0;
@@ -102,8 +120,12 @@ export const closeDayService = {
         date: todayStr,
         // الخزنة تحسب totalSales - totalMasrofat، لذلك نرحّل صافي المبيع
         // (إجمالي المبيع - مصروفات المرتجع والسداد)
-        totalSales: Number(totalSales) - Number(cashOnlyMasrof),
+        // الكاش = المحصّل من الفواتير + تحصيلات العملاء - مصروفات المرتجع والسداد
+        totalSales:
+          Number(collectedFromSales) + Number(collectedPayments) - Number(cashOnlyMasrof),
         grossSales: Number(totalSales),
+        creditSales: Number(totalSales) - Number(collectedFromSales),
+        customerPayments: Number(collectedPayments),
         cashOnlyMasrofat: Number(cashOnlyMasrof),
         totalMasrofat: Number(netMasrof),
         returnedProfit,
@@ -112,6 +134,11 @@ export const closeDayService = {
       };
       const profitRef = doc(collection(db, "dailyProfit"));
       batch.set(profitRef, profitData);
+
+      // التحصيلات دخلت في التقفيلة دي
+      openPaymentsSnapshot.forEach((docSnap) => {
+        batch.update(docSnap.ref, { dayClosed: true, closedAt: Timestamp.now() });
+      });
 
       // Delete expenses (كل المصروفات المفتوحة اتحسبت في التقفيلة دي، حتى لو التقفيل بعد الساعة 12)
       masrofatSnapshot.forEach((docSnap) => {

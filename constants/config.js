@@ -22,3 +22,13 @@ export const PERMISSIONS = {
 
 
 
+
+// أنواع الفروع
+export const BRANCH_TYPES = [
+  { value: "retail", label: "قطاعي" },
+  { value: "wholesale", label: "جملة" },
+  { value: "manufacturing", label: "تصنيع" },
+];
+
+export const getBranchTypeLabel = (value) =>
+  BRANCH_TYPES.find((t) => t.value === value)?.label || "غير محدد";

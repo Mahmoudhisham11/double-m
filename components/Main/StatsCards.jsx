@@ -2,6 +2,7 @@
 import styles from "./styles.module.css";
 import { useMemo } from "react";
 import { CONFIG, PERMISSIONS } from "@/constants/config";
+import { invoicePaidAmount } from "@/hooks/useWholesaleCustomers";
 
 export default function StatsCards({ 
   invoices, 
@@ -9,7 +10,9 @@ export default function StatsCards({
   totalMasrofatWithReturn,
   isHidden, 
   userName,
-  onTopEmployeeClick
+  onTopEmployeeClick,
+  isWholesale = false,
+  openPayments = [],
 }) {
   const stats = useMemo(() => {
     const totalSales = invoices.reduce((sum, i) => sum + (i.total || 0), 0);
@@ -25,8 +28,16 @@ export default function StatsCards({
       return sum + calculatedProfit;
     }, 0);
 
-    // صافي المبيع = المبيعات - جميع المصروفات (بما فيها فاتورة مرتجع)
-    const finallyTotal = Number(totalSales) - Number(totalMasrofatWithReturn || totalMasrofat);
+    // الجملة: الكاش الفعلي = المحصّل وقت البيع + تحصيلات العملاء في اليوم المفتوح
+    const collectedFromInvoices = invoices.reduce((sum, i) => sum + invoicePaidAmount(i), 0);
+    const collectedPayments = openPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const totalCollected = collectedFromInvoices + collectedPayments;
+    const creditSales = Number(totalSales) - collectedFromInvoices;
+
+    // صافي المبيع = المبيعات (أو المحصّل في الجملة) - جميع المصروفات (بما فيها فاتورة مرتجع)
+    const finallyTotal =
+      (isWholesale ? totalCollected : Number(totalSales)) -
+      Number(totalMasrofatWithReturn || totalMasrofat);
     
     // حساب أنشط موظف بناءً على عدد القطع المباعة من dailySales (وليس إجمالي المبلغ)
     const employeePieces = {};
@@ -50,9 +61,12 @@ export default function StatsCards({
       finalProfit,
       finallyTotal,
       topEmployee,
+      totalCollected,
+      collectedPayments,
+      creditSales,
       netProfit: Number(finalProfit) - Number(totalMasrofat) // صافي الربح بدون فاتورة مرتجع
     };
-  }, [invoices, totalMasrofat, totalMasrofatWithReturn]);
+  }, [invoices, totalMasrofat, totalMasrofatWithReturn, isWholesale, openPayments]);
 
   const canViewProfit = PERMISSIONS.VIEW_PROFIT(userName);
   // أنشط موظف وإحصائيات الموظفين للمستخدمين المسجلين في CONFIG فقط
@@ -72,6 +86,23 @@ export default function StatsCards({
         </span>
       </div>
       
+      {isWholesale && (
+        <>
+          <div className={styles.summaryCard}>
+            <span className={styles.summaryLabel}>المحصّل</span>
+            <span className={styles.summaryValue}>
+              {isHidden ? "****" : `${stats.totalCollected} جنيه`}
+            </span>
+          </div>
+          <div className={styles.summaryCard}>
+            <span className={styles.summaryLabel}>آجل (على العملاء)</span>
+            <span className={styles.summaryValue}>
+              {isHidden ? "****" : `${stats.creditSales} جنيه`}
+            </span>
+          </div>
+        </>
+      )}
+
       <div className={styles.summaryCard}>
         <span className={styles.summaryLabel}>المصاريف</span>
         <span className={styles.summaryValue}>{isHidden ? "****" : `${totalMasrofatWithReturn || totalMasrofat} جنيه`}</span>

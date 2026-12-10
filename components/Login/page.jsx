@@ -4,7 +4,9 @@ import Image from "next/image";
 import logo from "../../public/images/logo.png"
 import { useState } from "react";
 import { db } from "@/app/firebase";
-import { addDoc, collection, getDocs, query, where } from "firebase/firestore";
+import { addDoc, collection, getDocs, query, where, doc, getDoc } from "firebase/firestore";
+import { registerBranchIfNew } from "@/hooks/useBranches";
+import { BRANCH_TYPES } from "@/constants/config";
 import { CiLock } from "react-icons/ci";
 import { MdDriveFileRenameOutline } from "react-icons/md";
 import { IoStorefrontOutline } from "react-icons/io5";
@@ -14,6 +16,7 @@ function Login() {
     const [userName, setUserName] = useState('')
     const [password, setPassword] = useState('')
     const [shop, setShop] = useState('') // ده يستخدم بس عند إنشاء الحساب
+    const [branchType, setBranchType] = useState('') // نوع الفرع لو فرع جديد
 
     // ✅ إنشاء حساب جديد
     // ✅ إنشاء حساب جديد
@@ -30,11 +33,26 @@ const handleCreatAcc = async () => {
         alert("يجب ادخال اسم الفرع")
         return
     }
+    if (shop.includes('/')) {
+        alert("اسم الفرع لا يمكن أن يحتوي على /")
+        return
+    }
+
+    // لو الفرع جديد (ملوش نوع متسجل) لازم يتحدد نوعه
+    const branchSnap = await getDoc(doc(db, 'branches', shop.trim()))
+    const branchHasType = branchSnap.exists() && branchSnap.data().type
+    if (!branchHasType && !branchType) {
+        alert("يجب اختيار نوع الفرع (قطاعي / جملة / تصنيع)")
+        return
+    }
 
     const q = query(collection(db, 'users'), where('userName', '==', userName))
     const querySnapshot = await getDocs(q)
 
     if (querySnapshot.empty) {
+        if (!branchHasType) {
+            await registerBranchIfNew(shop, branchType)
+        }
         await addDoc(collection(db, 'users'), {
             userName,
             password,
@@ -55,6 +73,7 @@ const handleCreatAcc = async () => {
         setUserName('')
         setPassword('')
         setShop('')
+        setBranchType('')
     } else {
         alert('❌ المستخدم موجود بالفعل')
     }
@@ -129,6 +148,15 @@ const handleCreatAcc = async () => {
                     <div className="inputContainer">
                         <label><IoStorefrontOutline /></label>
                         <input type="text" value={shop} placeholder="اسم الفرع" onChange={(e) => setShop(e.target.value)} />
+                    </div>
+                    <div className="inputContainer">
+                        <label><IoStorefrontOutline /></label>
+                        <select value={branchType} onChange={(e) => setBranchType(e.target.value)}>
+                            <option value="">نوع الفرع (لو فرع جديد)</option>
+                            {BRANCH_TYPES.map((t) => (
+                                <option key={t.value} value={t.value}>{t.label}</option>
+                            ))}
+                        </select>
                     </div>
                     <button className={styles.loginBtn} onClick={handleCreatAcc}>انشاء حساب جديد</button>
                     <button className={styles.creatBtn} onClick={() => setCreat(false)}>لديك حساب بالفعل؟ <span>تسجيل الدخول</span></button>
