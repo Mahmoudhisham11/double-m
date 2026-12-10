@@ -11,6 +11,7 @@ import {
   getDocs,
   query,
   where,
+  deleteDoc,
 } from "firebase/firestore";
 import { db } from "../firebase";
 import { VscPercentage } from "react-icons/vsc";
@@ -32,6 +33,13 @@ import {
 } from "react-icons/fi";
 import { MdStorefront, MdOutlineSwapHoriz } from "react-icons/md";
 import { BiBuildingHouse } from "react-icons/bi";
+import { MdOutlineEdit } from "react-icons/md";
+import { FaTrash } from "react-icons/fa";
+import ConfirmModal from "@/components/Main/Modals/ConfirmModal";
+import { useBranches, registerBranchIfNew } from "@/hooks/useBranches";
+import { BRANCH_TYPES, getBranchTypeLabel } from "@/constants/config";
+
+const SUPER_ADMIN = "mostafabeso10@gmail.com";
 
 function SettingsContent() {
   const router = useRouter();
@@ -72,6 +80,17 @@ function SettingsContent() {
   const [branchSearchTerm, setBranchSearchTerm] = useState("");
   const [branchFilter, setBranchFilter] = useState("all");
   const [inlineTransferShops, setInlineTransferShops] = useState({});
+
+  // أنواع الفروع (قطاعي / جملة / تصنيع)
+  const { branchTypes, setBranchType } = useBranches();
+  const [adminNewBranchType, setAdminNewBranchType] = useState("");
+  const [transferNewBranchType, setTransferNewBranchType] = useState("");
+
+  // تعديل / حذف المستخدمين
+  const [editingUser, setEditingUser] = useState(null);
+  const [editUserName, setEditUserName] = useState("");
+  const [editUserPassword, setEditUserPassword] = useState("");
+  const [userToDelete, setUserToDelete] = useState(null);
 
   // هل المستخدم المسجل حالياً هو المشرف العام
   const isSuperAdmin = useMemo(() => {
@@ -419,9 +438,16 @@ function SettingsContent() {
       showError("يرجى اختيار أو إدخال اسم الفرع المطلوب");
       return;
     }
+    if (adminUseCustomShop && !adminNewBranchType) {
+      showError("يرجى اختيار نوع الفرع الجديد (قطاعي / جملة / تصنيع)");
+      return;
+    }
 
     setIsProcessing(true);
     try {
+      if (adminUseCustomShop) {
+        await registerBranchIfNew(targetShop, adminNewBranchType);
+      }
       // العثور على حساب المشرف العام في قاعدة البيانات
       const adminDoc = allUsers.find(
         (u) => u.userName?.toLowerCase()?.trim() === "mostafabeso10@gmail.com"
@@ -440,18 +466,19 @@ function SettingsContent() {
       setAdminCustomShop("");
       setAdminUseCustomShop(false);
       setAdminTargetShop("");
+      setAdminNewBranchType("");
 
       success(`✅ تم تبديل فرع حسابك (mostafabeso10@gmail.com) إلى "${targetShop}" بنجاح!`);
     } catch (error) {
       console.error("Error switching admin branch:", error);
-      showError("حدث خطأ أثناء تبديل فرع الحساب ❌");
+      showError(error.message?.includes("/") ? error.message : "حدث خطأ أثناء تبديل فرع الحساب ❌");
     } finally {
       setIsProcessing(false);
     }
   };
 
   // نقل أي مستخدم إلى فرع آخر
-  const handleTransferUser = async (userId, targetShopName) => {
+  const handleTransferUser = async (userId, targetShopName, newBranchType = "") => {
     if (!userId) {
       showError("يرجى اختيار المستخدم أولاً");
       return;
@@ -469,8 +496,18 @@ function SettingsContent() {
       return;
     }
 
+    // فرع جديد لازم يتحدد نوعه
+    const isNewBranch = !allBranches.includes(cleanShop);
+    if (isNewBranch && !newBranchType) {
+      showError("يرجى اختيار نوع الفرع الجديد (قطاعي / جملة / تصنيع)");
+      return;
+    }
+
     setIsProcessing(true);
     try {
+      if (isNewBranch) {
+        await registerBranchIfNew(cleanShop, newBranchType);
+      }
       const userRef = doc(db, "users", userId);
       await updateDoc(userRef, { shop: cleanShop });
 
@@ -491,6 +528,7 @@ function SettingsContent() {
       setTransferTargetShop("");
       setTransferCustomShop("");
       setTransferUseCustomShop(false);
+      setTransferNewBranchType("");
       setInlineTransferShops((prev) => ({ ...prev, [userId]: "" }));
 
       success(
@@ -498,9 +536,101 @@ function SettingsContent() {
       );
     } catch (error) {
       console.error("Error transferring user:", error);
-      showError("حدث خطأ أثناء نقل المستخدم ❌");
+      showError(error.message?.includes("/") ? error.message : "حدث خطأ أثناء نقل المستخدم ❌");
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  // ===== تعديل اسم / كلمة مرور مستخدم =====
+  const openEditUser = (u) => {
+    setEditingUser(u);
+    setEditUserName(u.userName || "");
+    setEditUserPassword("");
+  };
+
+  const handleSaveUserEdit = async () => {
+    if (!editingUser) return;
+    const newName = editUserName.trim();
+    const newPassword = editUserPassword.trim();
+    const oldName = editingUser.userName || "";
+    const isSuper = oldName.toLowerCase().trim() === SUPER_ADMIN;
+
+    if (!newName) {
+      showError("يرجى إدخال اسم المستخدم");
+      return;
+    }
+    if (isSuper && newName !== oldName) {
+      showError("لا يمكن تغيير اسم حساب المشرف العام (يمكن تغيير كلمة المرور فقط)");
+      return;
+    }
+
+    const updates = {};
+    if (newName !== oldName) {
+      const exists = allUsers.some(
+        (u) => u.id !== editingUser.id && u.userName?.trim() === newName
+      );
+      if (exists) {
+        showError("اسم المستخدم مستخدم بالفعل");
+        return;
+      }
+      updates.userName = newName;
+    }
+    if (newPassword) updates.password = newPassword;
+
+    if (Object.keys(updates).length === 0) {
+      showError("لم يتم تغيير أي بيانات");
+      return;
+    }
+
+    setIsProcessing(true);
+    try {
+      await updateDoc(doc(db, "users", editingUser.id), updates);
+
+      // لو المستخدم اللي اتعدل هو الحساب الحالي، نحدّث الجلسة
+      if (updates.userName && oldName === currentUserName) {
+        if (typeof window !== "undefined") {
+          localStorage.setItem("userName", updates.userName);
+        }
+        setCurrentUserName(updates.userName);
+      }
+
+      success("✅ تم تعديل بيانات المستخدم بنجاح");
+      setEditingUser(null);
+    } catch (error) {
+      console.error("Error updating user:", error);
+      showError("حدث خطأ أثناء تعديل المستخدم ❌");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // ===== حذف مستخدم =====
+  const requestDeleteUser = (u) => {
+    const name = u.userName?.toLowerCase()?.trim();
+    if (name === SUPER_ADMIN) {
+      showError("لا يمكن حذف حساب المشرف العام");
+      return;
+    }
+    if (u.userName === currentUserName) {
+      showError("لا يمكن حذف الحساب المسجل به حالياً");
+      return;
+    }
+    setUserToDelete(u);
+  };
+
+  const handleDeleteUser = async () => {
+    if (!userToDelete) return;
+    setIsProcessing(true);
+    try {
+      await deleteDoc(doc(db, "users", userToDelete.id));
+      success(`✅ تم حذف المستخدم "${userToDelete.userName}"`);
+    } catch (error) {
+      console.error("Error deleting user:", error);
+      showError("حدث خطأ أثناء حذف المستخدم ❌");
+    } finally {
+      setIsProcessing(false);
+      setUserToDelete(null);
     }
   };
 
@@ -602,13 +732,27 @@ function SettingsContent() {
                       ))}
                     </select>
                   ) : (
-                    <input
-                      type="text"
-                      placeholder="اكتب اسم الفرع الجديد..."
-                      value={adminCustomShop}
-                      onChange={(e) => setAdminCustomShop(e.target.value)}
-                      className={styles.adminQuickSwitchInput}
-                    />
+                    <>
+                      <input
+                        type="text"
+                        placeholder="اكتب اسم الفرع الجديد..."
+                        value={adminCustomShop}
+                        onChange={(e) => setAdminCustomShop(e.target.value)}
+                        className={styles.adminQuickSwitchInput}
+                      />
+                      <select
+                        value={adminNewBranchType}
+                        onChange={(e) => setAdminNewBranchType(e.target.value)}
+                        className={styles.adminQuickSwitchSelect}
+                      >
+                        <option value="">-- نوع الفرع --</option>
+                        {BRANCH_TYPES.map((t) => (
+                          <option key={t.value} value={t.value}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                    </>
                   )}
 
                   <button
@@ -618,6 +762,7 @@ function SettingsContent() {
                       setAdminUseCustomShop(!adminUseCustomShop);
                       setAdminTargetShop("");
                       setAdminCustomShop("");
+                      setAdminNewBranchType("");
                     }}
                   >
                     {adminUseCustomShop ? "← اختيار من الفروع الحالية" : "+ كتابة فرع جديد"}
@@ -629,7 +774,7 @@ function SettingsContent() {
                     disabled={
                       isProcessing ||
                       (!adminUseCustomShop && !adminTargetShop) ||
-                      (adminUseCustomShop && !adminCustomShop.trim())
+                      (adminUseCustomShop && (!adminCustomShop.trim() || !adminNewBranchType))
                     }
                   >
                     <FiRefreshCw />
@@ -718,13 +863,28 @@ function SettingsContent() {
                       ))}
                     </select>
                   ) : (
-                    <input
-                      type="text"
-                      placeholder="اكتب اسم الفرع الجديد..."
-                      value={transferCustomShop}
-                      onChange={(e) => setTransferCustomShop(e.target.value)}
-                      className={styles.transferInput}
-                    />
+                    <>
+                      <input
+                        type="text"
+                        placeholder="اكتب اسم الفرع الجديد..."
+                        value={transferCustomShop}
+                        onChange={(e) => setTransferCustomShop(e.target.value)}
+                        className={styles.transferInput}
+                      />
+                      <select
+                        value={transferNewBranchType}
+                        onChange={(e) => setTransferNewBranchType(e.target.value)}
+                        className={styles.transferSelect}
+                        style={{ marginTop: "8px" }}
+                      >
+                        <option value="">-- نوع الفرع --</option>
+                        {BRANCH_TYPES.map((t) => (
+                          <option key={t.value} value={t.value}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                    </>
                   )}
 
                   <button
@@ -734,6 +894,7 @@ function SettingsContent() {
                       setTransferUseCustomShop(!transferUseCustomShop);
                       setTransferTargetShop("");
                       setTransferCustomShop("");
+                      setTransferNewBranchType("");
                     }}
                   >
                     {transferUseCustomShop ? "← اختيار من الفروع الحالية" : "+ إنشاء فرع جديد"}
@@ -745,14 +906,15 @@ function SettingsContent() {
                   onClick={() =>
                     handleTransferUser(
                       transferSelectedUserId,
-                      transferUseCustomShop ? transferCustomShop : transferTargetShop
+                      transferUseCustomShop ? transferCustomShop : transferTargetShop,
+                      transferUseCustomShop ? transferNewBranchType : ""
                     )
                   }
                   disabled={
                     isProcessing ||
                     !transferSelectedUserId ||
                     (!transferUseCustomShop && !transferTargetShop) ||
-                    (transferUseCustomShop && !transferCustomShop.trim())
+                    (transferUseCustomShop && (!transferCustomShop.trim() || !transferNewBranchType))
                   }
                 >
                   <FiArrowRight />
@@ -790,6 +952,37 @@ function SettingsContent() {
                         {branch.count} {branch.count === 1 ? "حساب" : "حسابات"}
                       </span>
                     </div>
+
+                    {!branch.isUnassigned && (
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "8px 0" }}>
+                        <span className={styles.branchCountBadge}>
+                          النوع: {getBranchTypeLabel(branchTypes[branch.name])}
+                        </span>
+                        <select
+                          value={branchTypes[branch.name] || ""}
+                          onChange={async (e) => {
+                            try {
+                              await setBranchType(branch.name, e.target.value);
+                              success(`✅ تم تغيير نوع فرع "${branch.name}" إلى ${getBranchTypeLabel(e.target.value)}`);
+                            } catch (err) {
+                              console.error(err);
+                              showError("حدث خطأ أثناء تغيير نوع الفرع ❌");
+                            }
+                          }}
+                          className={styles.tableBranchSelect}
+                          title="تغيير نوع الفرع"
+                        >
+                          <option value="" disabled>
+                            اختر النوع
+                          </option>
+                          {BRANCH_TYPES.map((t) => (
+                            <option key={t.value} value={t.value}>
+                              {t.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
 
                     <div className={styles.branchUsersContainer}>
                       {branch.users.length > 0 ? (
@@ -857,6 +1050,7 @@ function SettingsContent() {
                       <th>الفرع الحالي</th>
                       <th>حالة الحساب</th>
                       <th>نقل إلى فرع آخر</th>
+                      <th>إجراءات</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -942,12 +1136,37 @@ function SettingsContent() {
                                 </button>
                               </div>
                             </td>
+                            <td>
+                              <div className={styles.tableTransferGroup}>
+                                <button
+                                  className={styles.tableTransferBtn}
+                                  onClick={() => openEditUser(u)}
+                                  disabled={isProcessing}
+                                  title="تعديل الاسم / كلمة المرور"
+                                >
+                                  <MdOutlineEdit />
+                                  تعديل
+                                </button>
+                                {!isMe && u.userName !== currentUserName && (
+                                  <button
+                                    className={styles.tableTransferBtn}
+                                    style={{ background: "#dc2626" }}
+                                    onClick={() => requestDeleteUser(u)}
+                                    disabled={isProcessing}
+                                    title="حذف المستخدم"
+                                  >
+                                    <FaTrash />
+                                    حذف
+                                  </button>
+                                )}
+                              </div>
+                            </td>
                           </tr>
                         );
                       })
                     ) : (
                       <tr>
-                        <td colSpan="5">
+                        <td colSpan="6">
                           <div className={styles.noResultsBox}>
                             لا توجد حسابات مطابقة للبحث أو الفلتر
                           </div>
@@ -1127,6 +1346,115 @@ function SettingsContent() {
             </div>
           </div>
         )}
+      </div>
+
+      <UserEditModal
+        user={editingUser}
+        name={editUserName}
+        setName={setEditUserName}
+        password={editUserPassword}
+        setPassword={setEditUserPassword}
+        onSave={handleSaveUserEdit}
+        onClose={() => setEditingUser(null)}
+        busy={isProcessing}
+      />
+
+      <ConfirmModal
+        isOpen={!!userToDelete}
+        onClose={() => setUserToDelete(null)}
+        title="حذف مستخدم"
+        message={`هل أنت متأكد أنك تريد حذف المستخدم "${userToDelete?.userName || ""}"؟ لن يتمكن من تسجيل الدخول مرة أخرى.`}
+        onConfirm={handleDeleteUser}
+        confirmText="حذف"
+        cancelText="إلغاء"
+        type="danger"
+      />
+    </div>
+  );
+}
+
+function UserEditModal({ user, name, setName, password, setPassword, onSave, onClose, busy }) {
+  if (!user) return null;
+  const isSuper = user.userName?.toLowerCase()?.trim() === SUPER_ADMIN;
+  const field = {
+    width: "100%",
+    padding: "10px 12px",
+    borderRadius: "10px",
+    border: "1px solid var(--border-color)",
+    background: "var(--surface-hover)",
+    color: "var(--text-primary)",
+    fontFamily: "inherit",
+    fontSize: "14px",
+    marginTop: "6px",
+  };
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "rgba(0,0,0,0.5)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 2000,
+        padding: "16px",
+      }}
+      onClick={() => !busy && onClose()}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: "var(--surface)",
+          color: "var(--text-primary)",
+          borderRadius: "16px",
+          padding: "24px",
+          width: "420px",
+          maxWidth: "100%",
+          direction: "rtl",
+        }}
+      >
+        <h3 style={{ textAlign: "center", marginBottom: "16px" }}>
+          تعديل المستخدم — {user.userName}
+        </h3>
+        <label style={{ fontWeight: 600 }}>اسم المستخدم</label>
+        <input
+          style={field}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          disabled={busy || isSuper}
+        />
+        {isSuper && (
+          <small style={{ color: "var(--text-secondary)" }}>
+            اسم حساب المشرف العام لا يمكن تغييره
+          </small>
+        )}
+        <div style={{ height: "12px" }} />
+        <label style={{ fontWeight: 600 }}>كلمة المرور الجديدة</label>
+        <input
+          style={field}
+          type="password"
+          placeholder="اتركها فارغة لو مش عايز تغيرها"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          disabled={busy}
+          autoComplete="new-password"
+        />
+        <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", marginTop: "20px" }}>
+          <button
+            onClick={onClose}
+            disabled={busy}
+            style={{ padding: "8px 16px", borderRadius: "8px", border: "1px solid var(--border-color)", background: "transparent", color: "var(--text-primary)", cursor: "pointer", fontFamily: "inherit" }}
+          >
+            إلغاء
+          </button>
+          <button
+            onClick={onSave}
+            disabled={busy}
+            style={{ padding: "8px 16px", borderRadius: "8px", border: "none", background: "var(--main-color)", color: "#fff", cursor: "pointer", fontFamily: "inherit" }}
+          >
+            {busy ? "جاري الحفظ..." : "حفظ"}
+          </button>
+        </div>
       </div>
     </div>
   );

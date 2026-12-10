@@ -24,12 +24,14 @@ import { PERMISSIONS } from "@/constants/config";
 
 function SideBar({openSideBar, setOpenSideBar}) {
     const [currentUser, setCurrentUser] = useState(null);
+    const [shopName, setShopName] = useState("");
     const { theme, toggleTheme } = useTheme();
     const isAdmin = currentUser ? PERMISSIONS.VIEW_PROFIT(currentUser) : false;
 
     useEffect(() => {
         if (typeof window !== "undefined") {
             setCurrentUser(localStorage.getItem("userName"));
+            setShopName(localStorage.getItem("shop") || "");
         }
     }, []);
 
@@ -49,7 +51,7 @@ function SideBar({openSideBar, setOpenSideBar}) {
         <div className={openSideBar ? `${styles.sideBar} ${styles.active}` : `${styles.sideBar}`}>
             <div className={styles.title}>
                 <div className={styles.imageContainer}>
-                    <h2>Devoria</h2>
+                    <h2>{shopName}</h2>
                 </div>
                 <button className={styles.closeBtn} onClick={() => setOpenSideBar(false)}><IoIosCloseCircle/></button>
             </div>
