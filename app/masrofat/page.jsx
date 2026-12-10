@@ -122,7 +122,22 @@ function MasrofatContent() {
         let total = 0;
         querySnapshot.forEach((doc) => {
           const data = doc.data();
-          total += Number(data.total || 0);
+          // الكاش الفعلي: في فواتير الجملة المحصّل بس، غير كده الإجمالي
+          total +=
+            typeof data.paidAmount === "number"
+              ? data.paidAmount
+              : Number(data.total || 0);
+        });
+        // تحصيلات عملاء الجملة اللي لسه ما اتقفلتش
+        const paymentsSnap = await getDocs(
+          query(
+            collection(db, "customerPayments"),
+            where("shop", "==", shop),
+            where("dayClosed", "==", false)
+          )
+        );
+        paymentsSnap.forEach((doc) => {
+          total += Number(doc.data().amount || 0);
         });
         setDailySales(total);
       } catch (error) {

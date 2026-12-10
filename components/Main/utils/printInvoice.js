@@ -93,7 +93,7 @@ export const printInvoice = (invoice) => {
         <tr>
           <th>الكود</th>
           <th>المنتج</th>
-          <th>الكمية</th>
+          <th>${invoice.isWholesale ? "الكمية (سيري)" : "الكمية"}</th>
           <th>السعر</th>
           <th>الإجمالي</th>
         </tr>
@@ -119,6 +119,16 @@ export const printInvoice = (invoice) => {
           <td colspan="4" style="text-align: left;"><strong>الإجمالي:</strong></td>
           <td><strong>${invoice.total} ج.م</strong></td>
         </tr>
+        ${invoice.isWholesale ? `
+        <tr>
+          <td colspan="4" style="text-align: left;"><strong>المحصّل:</strong></td>
+          <td><strong>${invoice.paidAmount || 0} ج.م</strong></td>
+        </tr>
+        <tr>
+          <td colspan="4" style="text-align: left;"><strong>الباقي:</strong></td>
+          <td><strong>${invoice.remainingAmount || 0} ج.م</strong></td>
+        </tr>
+        ` : ""}
         ${invoice.discount > 0 ? `
         <tr>
           <td colspan="4" style="text-align: left;"><strong>الخصم:</strong></td>

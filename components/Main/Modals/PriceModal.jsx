@@ -20,10 +20,14 @@ export default function PriceModal({
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [pendingPrice, setPendingPrice] = useState(null);
   const [showFinalPrice, setShowFinalPrice] = useState(true);
+  // صنف الجملة: البيع بعدد السيريهات
+  const [qty, setQty] = useState(1);
+  const isSeries = !!product?.isWholesale;
 
   useEffect(() => {
     if (product) {
       setPrice(product.sellPrice ?? product.finalPrice ?? 0);
+      setQty(1);
     }
   }, [product]);
 
@@ -71,7 +75,7 @@ export default function PriceModal({
         if (prodSnap.exists()) {
           const prodData = prodSnap.data();
           const available = getAvailableQuantity(prodData, null, null);
-          const requestedQty = 1;
+          const requestedQty = isSeries ? Number(qty) || 0 : 1;
 
           if (requestedQty > available) {
             showError(
@@ -88,7 +92,7 @@ export default function PriceModal({
 
     await onAddToCart(product, {
       price: priceNum,
-      quantity: 1,
+      quantity: isSeries ? Number(qty) || 1 : 1,
     });
 
     setPendingPrice(null);
@@ -98,6 +102,10 @@ export default function PriceModal({
   const handleAdd = async () => {
     if (!price) {
       showError("من فضلك أدخل السعر");
+      return;
+    }
+    if (isSeries && (!Number.isInteger(Number(qty)) || Number(qty) < 1)) {
+      showError("من فضلك أدخل عدد السيريهات (رقم صحيح أكبر من صفر)");
       return;
     }
 
@@ -140,7 +148,23 @@ export default function PriceModal({
             <strong>كود المنتج:</strong> {product.code}
           </div>
         )}
-        <label>السعر:</label>
+        {isSeries && (
+          <>
+            <div style={{ marginBottom: "8px", fontSize: "14px" }}>
+              السيري = {product.piecesPerSeries} قطعة — المتاح: {product.quantity || 0} سيري
+            </div>
+            <label>عدد السيريهات:</label>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={qty}
+              onChange={(e) => setQty(e.target.value)}
+              className={styles.modalInput}
+            />
+          </>
+        )}
+        <label>{isSeries ? "سعر السيري:" : "السعر:"}</label>
         <input
           type="number"
           value={price}

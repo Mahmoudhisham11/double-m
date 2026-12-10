@@ -26,6 +26,9 @@ export default function CartSidebar({
   appliedDiscount,
   onOpenClientModal,
   isSaving = false,
+  isWholesale = false,
+  collectedAmount = "",
+  onCollectedChange,
 }) {
   const currentProducts = productSource === "offers" ? offers : products;
   return (
@@ -39,6 +42,7 @@ export default function CartSidebar({
             </button>
           </div>
           
+          {!isWholesale && (
           <div className={styles.tabsContainer}>
             <button
               className={`${styles.tabBtn} ${productSource === "products" ? styles.activeTab : ""}`}
@@ -53,6 +57,7 @@ export default function CartSidebar({
               العروض
             </button>
           </div>
+          )}
           
           <div className={styles.resetActions}>
             <div className={styles.inputBox}>
@@ -108,6 +113,9 @@ export default function CartSidebar({
           onOpenClientModal={onOpenClientModal}
           onSuspendInvoice={onSuspendInvoice}
           isSaving={isSaving}
+          isWholesale={isWholesale}
+          collectedAmount={collectedAmount}
+          onCollectedChange={onCollectedChange}
         />
       </div>
     </div>

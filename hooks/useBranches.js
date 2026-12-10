@@ -49,3 +49,41 @@ export async function registerBranchIfNew(name, type) {
   if (snap.exists() && snap.data().type) return;
   await setDoc(ref, { name: clean, type, createdAt: Timestamp.now() }, { merge: true });
 }
+
+/**
+ * نوع الفرع الحالي (المسجل به المستخدم)
+ * بيرجع "" لحد ما النوع يتحمّل، و null لو الفرع ملوش نوع متسجل
+ */
+export function useCurrentBranchType() {
+  const [type, setType] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const shop = localStorage.getItem("shop") || "";
+      return localStorage.getItem(`branchType_${shop}`) || "";
+    } catch {
+      return "";
+    }
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const shop = (localStorage.getItem("shop") || "").trim();
+    if (!shop || shop.includes("/")) return;
+    const unsub = onSnapshot(
+      doc(db, "branches", shop),
+      (snap) => {
+        const t = snap.exists() ? snap.data().type || null : null;
+        setType(t);
+        try {
+          localStorage.setItem(`branchType_${shop}`, t || "");
+        } catch {}
+      },
+      (err) => console.error("Error fetching branch type:", err)
+    );
+    return () => unsub();
+  }, []);
+
+  return type;
+}
+
+export const isWholesaleType = (type) => type === "wholesale";

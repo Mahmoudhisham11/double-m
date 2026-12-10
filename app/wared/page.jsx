@@ -1,4 +1,5 @@
 "use client";
+import { useBlockForWholesale } from "@/components/WholesaleGuard/useBlockForWholesale";
 import SideBar from "@/components/SideBar/page";
 import styles from "./styles.module.css";
 import { useState, useEffect, useMemo } from "react";
@@ -17,6 +18,8 @@ import { NotificationProvider, useNotification } from "@/contexts/NotificationCo
 import ConfirmModal from "@/components/Main/Modals/ConfirmModal";
 
 function WaredContent() {
+  // الصفحة دي مش متاحة في فروع الجملة
+  useBlockForWholesale();
   const { success, error: showError } = useNotification();
   const [products, setProducts] = useState([]);
   const [filtered, setFiltered] = useState([]);
